@@ -455,7 +455,7 @@ const STRIPE_PAYMENT_LINK_35T = "";
 const STRIPE_PAYMENT_LINK_75T = "";
 const OUTSTANDING_PAYMENT_LINK = "";
 const DEPOSIT_PAYMENT_LINK = "";
-const MILLINS_FORM_LINK = "https://www.equinetransportuk.com/forms/millins-form.html";
+const MILLINS_FORM_LINK = "https://kvwebservices.co.uk/equinetransportuk/forms/millins/index.html";
 
 const BACKEND_API_BASE =
   location.hostname === "127.0.0.1" || location.hostname === "localhost"
