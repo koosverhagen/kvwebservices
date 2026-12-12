@@ -5790,6 +5790,54 @@ async function handleAdminBookingsIcsFeed(request, env) {
       `STATUS:${isCancelled ? "CANCELLED" : "CONFIRMED"}`,
       "END:VEVENT",
     );
+
+    const earlyPickupIncluded =
+      booking.extras?.earlyPickup === true ||
+      booking.extras?.earlyPickup === 1 ||
+      String(booking.extras?.earlyPickup || "").trim().toLowerCase() === "true" ||
+      Number(booking.earlyPickupTotal || 0) > 0;
+
+    if (earlyPickupIncluded) {
+      const pickupDateParts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/London",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(new Date(booking.pickupAt));
+      const pickupDatePart = (type) =>
+        pickupDateParts.find((part) => part.type === type)?.value;
+      const pickupDayBefore = new Date(
+        Date.UTC(
+          Number(pickupDatePart("year")),
+          Number(pickupDatePart("month")) - 1,
+          Number(pickupDatePart("day")) - 1,
+        ),
+      );
+      const earlyPickupDate = [
+        pickupDayBefore.getUTCFullYear(),
+        String(pickupDayBefore.getUTCMonth() + 1).padStart(2, "0"),
+        String(pickupDayBefore.getUTCDate()).padStart(2, "0"),
+      ].join("");
+      const earlyPickupSummary = `Early Pickup — ${lorry} — ${customerName}`;
+
+      calendarLines.push(
+        "BEGIN:VEVENT",
+        `UID:${escapeIcsText(bookingId)}-early-pickup@equinetransportuk.com`,
+        `DTSTAMP:${formatIcsDateTime(now)}`,
+        `DTSTART;TZID=Europe/London:${earlyPickupDate}T160000`,
+        `DTEND;TZID=Europe/London:${earlyPickupDate}T161500`,
+        `SUMMARY:${escapeIcsText(earlyPickupSummary)}`,
+        `DESCRIPTION:${escapeIcsText(`Early pickup for booking ${bookingId}`)}`,
+        `LOCATION:${escapeIcsText("Equine Transport UK")}`,
+        `STATUS:${isCancelled ? "CANCELLED" : "CONFIRMED"}`,
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        "TRIGGER:PT0S",
+        `DESCRIPTION:${escapeIcsText(earlyPickupSummary)}`,
+        "END:VALARM",
+        "END:VEVENT",
+      );
+    }
   }
 
   calendarLines.push("END:VCALENDAR");
