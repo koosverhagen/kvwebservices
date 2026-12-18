@@ -15976,7 +15976,34 @@ ${mobileOutstandingText}
         return `£${n.toFixed(2)}`;
       }
 
-      function printHandoverTwoPageReport() {
+      async function fetchHandoverHirerDetails(bookingId) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          const res = await fetch(
+            `${API_BASE}/api/admin/form?bookingId=${encodeURIComponent(bookingId)}&driverNumber=1&_=${Date.now()}`,
+            { signal: controller.signal },
+          );
+          if (!res.ok) return {};
+          const data = await res.json();
+          const form = data.form || data;
+          const payload = form.payload || {};
+          const values = payload.millinsValues || {};
+          const clean = (value) => typeof value === "string" && value.trim() !== "—" ? value.trim() : "";
+          const address = clean(payload.address) || clean(payload.customerAddress) ||
+            [values["Hirer’s Home Address"], values["Hirer’s Home Address line 2"], values["Post code"]]
+              .map(clean).filter(Boolean).join(", ");
+          const dob = clean(payload.dateOfBirth) || clean(payload.customerDob) ||
+            clean(payload.dob) || clean(values["Date of Birth"]);
+          return { address, dob: dob ? adminPrintFormatDate(dob) : "" };
+        } catch {
+          return {};
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function printHandoverTwoPageReport() {
         const booking = CURRENT_HANDOVER_BOOKING;
 
         if (!booking) {
@@ -15993,8 +16020,8 @@ ${mobileOutstandingText}
         const customerEmail =
           booking.customerEmail || getCustomerEmail?.(booking) || "—";
         const customerMobile = booking.customerMobile || booking.mobile || "—";
-        const customerAddress = getBookingAddressForPrint(booking);
-        const customerDob = getBookingDobForPrint(booking);
+        let customerAddress = getBookingAddressForPrint(booking);
+        let customerDob = getBookingDobForPrint(booking);
 
         const vehicleName =
           booking.vehicleSnapshot?.name ||
@@ -16575,11 +16602,11 @@ ${mobileOutstandingText}
       </tr>
       <tr>
         <th>Date of Birth</th>
-        <td>${escapeHtml(customerDob)}</td>
+        <td><!--ETUK_HANDOVER_DOB--></td>
       </tr>
       <tr>
         <th>Address</th>
-        <td>${escapeHtml(customerAddress)}</td>
+        <td><!--ETUK_HANDOVER_ADDRESS--></td>
       </tr>
       <tr>
         <th>Mobile Number</th>
@@ -16758,11 +16785,30 @@ ${mobileOutstandingText}
           return;
         }
 
+        const missing = (value) => !String(value || "").trim() || String(value).trim() === "—";
+        if (formComplete && bookingId && (missing(customerAddress) || missing(customerDob))) {
+          printWindow.document.open();
+          printWindow.document.write("<!doctype html><title>Preparing handover</title><p>Loading hirer details…</p>");
+          printWindow.document.close();
+          const details = await fetchHandoverHirerDetails(bookingId);
+          if (missing(customerAddress) && details.address) customerAddress = details.address;
+          if (missing(customerDob) && details.dob) customerDob = details.dob;
+        }
+
+        if (printWindow.closed) return;
         printWindow.document.open();
-        printWindow.document.write(html);
+        printWindow.document.write(html
+          .replace("<!--ETUK_HANDOVER_DOB-->", () => escapeHtml(customerDob))
+          .replace("<!--ETUK_HANDOVER_ADDRESS-->", () => escapeHtml(customerAddress)));
         printWindow.document.close();
 
-        setHandoverStatus("2-page print/PDF opened.", "ok");
+        if (CURRENT_HANDOVER_BOOKING === booking) {
+          if (formComplete && (missing(customerAddress) || missing(customerDob))) {
+            setHandoverStatus("2-page print/PDF opened. Date of birth or address is not available; please check the hirer’s submitted form.", "warn");
+          } else {
+            setHandoverStatus("2-page print/PDF opened.", "ok");
+          }
+        }
       }
 
 
